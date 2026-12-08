@@ -1,10 +1,6 @@
 name: docs build
 
 on:
-  pull_request:
-    paths:
-      - 'docs/**'
-      - '.github/workflows/docs-build.yml'
   workflow_dispatch:
 
 jobs:
