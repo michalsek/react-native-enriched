@@ -13,6 +13,7 @@ import EnrichedTextInputNativeComponent, {
   type OnMentionEvent,
   type OnMentionDetectedInternal,
   type OnRequestHtmlResultEvent,
+  type OnRequestStyleHeightsResultEvent,
 } from '../spec/EnrichedTextInputNativeComponent';
 import {
   processColor,
@@ -59,6 +60,12 @@ type ComponentType = ComponentRef<HostComponent<NativeProps>>;
 
 type HtmlRequest = {
   resolve: (html: string) => void;
+  reject: (error: Error) => void;
+};
+
+type StyleHeightsRequest = {
+  count: number;
+  resolve: (heights: number[]) => void;
   reject: (error: Error) => void;
 };
 
@@ -110,6 +117,11 @@ export const EnrichedTextInput = ({
   const nextHtmlRequestId = useRef(1);
   const pendingHtmlRequests = useRef(new Map<number, HtmlRequest>());
 
+  const nextStyleHeightsRequestId = useRef(1);
+  const pendingStyleHeightsRequests = useRef(
+    new Map<number, StyleHeightsRequest>()
+  );
+
   // Store onPress callbacks in a ref so native only receives serializable data
   const contextMenuCallbacksRef = useRef<
     Map<string, ContextMenuItem['onPress']>
@@ -160,12 +172,15 @@ export const EnrichedTextInput = ({
   );
 
   useEffect(() => {
-    const pendingRequests = pendingHtmlRequests.current;
+    const htmlRequests = pendingHtmlRequests.current;
+    const styleHeightsRequests = pendingStyleHeightsRequests.current;
     return () => {
-      pendingRequests.forEach(({ reject }) => {
-        reject(new Error('Component unmounted'));
-      });
-      pendingRequests.clear();
+      for (const requests of [htmlRequests, styleHeightsRequests]) {
+        requests.forEach(({ reject }) => {
+          reject(new Error('Component unmounted'));
+        });
+        requests.clear();
+      }
     };
   }, []);
 
@@ -346,6 +361,22 @@ export const EnrichedTextInput = ({
         options?.collapsedSelectionMode ?? 'typing'
       );
     },
+    measureStyles: (styles, options) => {
+      return new Promise<number[]>((resolve, reject) => {
+        const requestId = nextStyleHeightsRequestId.current++;
+        pendingStyleHeightsRequests.current.set(requestId, {
+          count: styles.length,
+          resolve,
+          reject,
+        });
+        Commands.requestStyleHeights(
+          nullthrows(nativeRef.current),
+          requestId,
+          JSON.stringify(styles),
+          options?.collapsedSelectionMode ?? 'typing'
+        );
+      });
+    },
   }));
 
   const handleMentionEvent = (e: NativeSyntheticEvent<OnMentionEvent>) => {
@@ -396,6 +427,22 @@ export const EnrichedTextInput = ({
     pendingHtmlRequests.current.delete(requestId);
   };
 
+  const handleRequestStyleHeightsResult = (
+    e: NativeSyntheticEvent<OnRequestStyleHeightsResultEvent>
+  ) => {
+    const { requestId, heights } = e.nativeEvent;
+    const pending = pendingStyleHeightsRequests.current.get(requestId);
+    if (!pending) return;
+
+    if (heights.length === pending.count) {
+      pending.resolve([...heights]);
+    } else {
+      pending.reject(new Error('Failed to measure styles'));
+    }
+
+    pendingStyleHeightsRequests.current.delete(requestId);
+  };
+
   return (
     <EnrichedTextInputNativeComponent
       ref={nativeRef}
@@ -429,6 +476,7 @@ export const EnrichedTextInput = ({
       onMention={handleMentionEvent}
       onChangeSelection={onChangeSelection}
       onRequestHtmlResult={handleRequestHtmlResult}
+      onRequestStyleHeightsResult={handleRequestStyleHeightsResult}
       onInputKeyPress={onKeyPress}
       contextMenuItems={nativeContextMenuItems}
       textShortcuts={textShortcuts}

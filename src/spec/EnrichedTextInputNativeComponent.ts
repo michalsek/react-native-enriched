@@ -179,6 +179,11 @@ export interface OnRequestHtmlResultEvent {
   html: CodegenTypes.UnsafeMixed;
 }
 
+export interface OnRequestStyleHeightsResultEvent {
+  requestId: CodegenTypes.Int32;
+  heights: CodegenTypes.Double[];
+}
+
 export interface OnSubmitEditing {
   text: string;
 }
@@ -421,6 +426,7 @@ export interface NativeProps extends ViewProps {
   onMention?: CodegenTypes.DirectEventHandler<OnMentionEvent>;
   onChangeSelection?: CodegenTypes.DirectEventHandler<OnChangeSelectionEvent>;
   onRequestHtmlResult?: CodegenTypes.DirectEventHandler<OnRequestHtmlResultEvent>;
+  onRequestStyleHeightsResult?: CodegenTypes.DirectEventHandler<OnRequestStyleHeightsResultEvent>;
   onInputKeyPress?: CodegenTypes.DirectEventHandler<OnKeyPressEvent>;
   onPasteImages?: CodegenTypes.DirectEventHandler<OnPasteImagesEvent>;
   onContextMenuItemPress?: CodegenTypes.DirectEventHandler<OnContextMenuItemPressEvent>;
@@ -521,6 +527,12 @@ interface NativeCommands {
     styleJSON: string,
     collapsedSelectionMode: string
   ) => void;
+  requestStyleHeights: (
+    viewRef: React.ElementRef<ComponentType>,
+    requestId: CodegenTypes.Int32,
+    stylesJSON: string,
+    collapsedSelectionMode: string
+  ) => void;
 }
 
 export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
@@ -556,6 +568,7 @@ export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
     'requestHTML',
     'setTextAlignment',
     'setStyle',
+    'requestStyleHeights',
   ],
 });
 

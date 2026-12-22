@@ -59,6 +59,7 @@ import com.swmansion.enriched.textinput.events.OnContextMenuItemPressEvent
 import com.swmansion.enriched.textinput.events.OnInputBlurEvent
 import com.swmansion.enriched.textinput.events.OnInputFocusEvent
 import com.swmansion.enriched.textinput.events.OnRequestHtmlResultEvent
+import com.swmansion.enriched.textinput.events.OnRequestStyleHeightsResultEvent
 import com.swmansion.enriched.textinput.events.OnSubmitEditingEvent
 import com.swmansion.enriched.textinput.spans.EnrichedInputH1Span
 import com.swmansion.enriched.textinput.spans.EnrichedInputH2Span
@@ -88,6 +89,7 @@ import com.swmansion.enriched.textinput.utils.mergeSpannables
 import com.swmansion.enriched.textinput.utils.setCheckboxClickListener
 import com.swmansion.enriched.textinput.watchers.EnrichedSpanWatcher
 import com.swmansion.enriched.textinput.watchers.EnrichedTextWatcher
+import org.json.JSONArray
 import java.util.regex.Pattern
 import java.util.regex.PatternSyntaxException
 import kotlin.math.ceil
@@ -1188,6 +1190,26 @@ class EnrichedTextInputView :
     val surfaceId = UIManagerHelper.getSurfaceId(reactContext)
     val dispatcher = UIManagerHelper.getEventDispatcherForReactTag(reactContext, id)
     dispatcher?.dispatchEvent(OnRequestHtmlResultEvent(surfaceId, id, requestId, html, experimentalSynchronousEvents))
+  }
+
+  fun requestStyleHeights(
+    requestId: Int,
+    stylesJSON: String,
+    collapsedSelectionMode: String,
+  ) {
+    val styles = runCatching { JSONArray(stylesJSON) }.getOrDefault(JSONArray())
+    val contentWidth = (width - paddingLeft - paddingRight).toFloat()
+    val heights =
+      (0 until styles.length()).mapNotNull { index ->
+        val styledText = customStyles?.getStyledCopy(styles.getJSONObject(index), collapsedSelectionMode) ?: return@mapNotNull null
+        if (spaceKerning != null) SpaceKerning.update(styledText, spaceKerning, fontFamily, paint)
+        MeasurementStore.measureHeight(contentWidth, styledText, paint).toDouble()
+      }
+
+    val reactContext = context as ReactContext
+    val surfaceId = UIManagerHelper.getSurfaceId(reactContext)
+    val dispatcher = UIManagerHelper.getEventDispatcherForReactTag(reactContext, id)
+    dispatcher?.dispatchEvent(OnRequestStyleHeightsResultEvent(surfaceId, id, requestId, heights, experimentalSynchronousEvents))
   }
 
   fun mergeParagraphsJoinedAtMarginSpacers(

@@ -25,6 +25,7 @@ export type {
   TextShortcut,
   TextShortcutStyle,
   TextStyleMutationOptions,
+  TextStyleMetrics,
 } from './types';
 
 // EnrichedText

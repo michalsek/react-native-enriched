@@ -1004,6 +1004,25 @@ selection. Omitting a field leaves the given formatting untouched, whereas passi
 - `fontSize` - font size of the text
 - `fontFamily` - font family of the text
 
+### `.measureStyles()`
+
+```ts
+measureStyles: (
+  styles: {
+    fontSize?: number;
+    fontFamily?: string;
+    letterSpacing?: number;
+    lineHeight?: number;
+  }[],
+  options?: { collapsedSelectionMode?: 'typing' | 'paragraph' }
+) => Promise<number[]>;
+```
+
+Measures the content height the input would have after [`.setStyle()`](#setstyle)
+with each of the given styles, without changing the text. Resolves with the
+heights in the order of `styles`. Use it to find, for example, the largest font
+size that still fits a fixed box. Available on iOS and Android.
+
 ### `.startMention()`
 
 ```ts

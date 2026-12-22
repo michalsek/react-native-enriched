@@ -1416,6 +1416,10 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   } else if ([commandName isEqualToString:@"requestHTML"]) {
     NSInteger requestId = [((NSNumber *)args[0]) integerValue];
     [self requestHTML:requestId];
+  } else if ([commandName isEqualToString:@"requestStyleHeights"]) {
+    [self requestStyleHeights:[((NSNumber *)args[0]) integerValue]
+                    stylesJSON:(NSString *)args[1]
+        collapsedSelectionMode:(NSString *)args[2]];
   } else if ([commandName isEqualToString:@"setTextAlignment"]) {
     NSString *alignmentString = (NSString *)args[0];
 
@@ -1793,6 +1797,106 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   }
 }
 
+- (NSRange)styledRangeForCollapsedSelectionMode:
+    (NSString *)collapsedSelectionMode {
+  NSRange selectedRange = textView.selectedRange;
+  if (selectedRange.length > 0) {
+    return selectedRange;
+  }
+
+  NSString *string = textView.textStorage.string;
+  NSRange paragraphRange = [string paragraphRangeForRange:selectedRange];
+  BOOL isEmptyParagraph =
+      paragraphRange.length == 0 ||
+      (paragraphRange.length == 1 &&
+       [[NSCharacterSet newlineCharacterSet]
+           characterIsMember:[string
+                                 characterAtIndex:paragraphRange.location]]);
+
+  return isEmptyParagraph ||
+                 [collapsedSelectionMode isEqualToString:@"paragraph"]
+             ? paragraphRange
+             : selectedRange;
+}
+
+- (void)requestStyleHeights:(NSInteger)requestId
+                 stylesJSON:(NSString *)stylesJSON
+     collapsedSelectionMode:(NSString *)collapsedSelectionMode {
+  auto emitter = [self getEventEmitter];
+  if (emitter == nullptr) {
+    return;
+  }
+
+  std::vector<double> heights;
+  id styles = [NSJSONSerialization
+      JSONObjectWithData:[stylesJSON dataUsingEncoding:NSUTF8StringEncoding]
+                 options:0
+                   error:nil];
+
+  if ([styles isKindOfClass:[NSArray class]]) {
+    NSRange range =
+        [self styledRangeForCollapsedSelectionMode:collapsedSelectionMode];
+
+    for (NSDictionary *style in (NSArray *)styles) {
+      heights.push_back([self contentHeightWithStyle:style range:range]);
+    }
+  }
+
+  emitter->onRequestStyleHeightsResult(
+      {.requestId = static_cast<int>(requestId), .heights = heights});
+}
+
+- (CGFloat)contentHeightWithStyle:(NSDictionary *)style range:(NSRange)range {
+  CustomStyle *customStyle =
+      (CustomStyle *)stylesDict[@([CustomStyle getType])];
+  NSMutableAttributedString *string = [[NSMutableAttributedString alloc]
+      initWithAttributedString:textView.textStorage];
+
+  if (range.length > 0) {
+    [customStyle applyStyleFromDict:style range:range ofString:string];
+  }
+
+  if ([self needsMockLineToMeasure:string.string]) {
+    [string appendAttributedString:
+                [[NSAttributedString alloc]
+                    initWithString:@"I"
+                        attributes:[self lastLineAttributesWithStyle:style
+                                                               range:range]]];
+  }
+
+  return [LineBoxLayoutDelegate
+      usedHeightOfAttributedString:string
+                             width:textView.textContainer.size.width
+              maximumNumberOfLines:0
+                     lineBreakMode:textView.textContainer.lineBreakMode];
+}
+
+- (NSDictionary *)lastLineAttributesWithStyle:(NSDictionary *)style
+                                        range:(NSRange)range {
+  NSUInteger length = textView.textStorage.length;
+
+  if (NSMaxRange(range) != length || (range.length > 0 && length > 1)) {
+    NSDictionary *trailingAttributes =
+        attributesManager.trailingParagraphAttributes;
+
+    return trailingAttributes != nullptr
+               ? [attributesManager
+                     typingAttributesFromParagraphAttributes:trailingAttributes]
+               : defaultTypingAttributes;
+  }
+
+  CustomStyle *customStyle =
+      (CustomStyle *)stylesDict[@([CustomStyle getType])];
+  CustomStyleData *data = [[customStyle getCustomStyleDataInRange:range] copy]
+                              ?: [[CustomStyleData alloc] init];
+  [data mergeFromDict:style];
+
+  NSMutableDictionary *attributes = [textView.typingAttributes mutableCopy];
+  [customStyle applyStylingForData:data toTypingAttrs:attributes];
+
+  return attributes;
+}
+
 - (void)setStyle:(NSString *)styleJSON
     collapsedSelectionMode:(NSString *)collapsedSelectionMode {
   NSData *jsonData = [styleJSON dataUsingEncoding:NSUTF8StringEncoding];
@@ -1805,21 +1909,8 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
     return;
   NSDictionary *dict = (NSDictionary *)parsed;
 
-  NSRange selectedRange = textView.selectedRange;
-  if (selectedRange.length == 0) {
-    NSString *string = textView.textStorage.string;
-    NSRange paragraphRange = [string paragraphRangeForRange:selectedRange];
-    BOOL isEmptyParagraph =
-        paragraphRange.length == 0 ||
-        (paragraphRange.length == 1 &&
-         [[NSCharacterSet newlineCharacterSet]
-             characterIsMember:[string
-                                   characterAtIndex:paragraphRange.location]]);
-    if (isEmptyParagraph ||
-        [collapsedSelectionMode isEqualToString:@"paragraph"]) {
-      selectedRange = paragraphRange;
-    }
-  }
+  NSRange selectedRange =
+      [self styledRangeForCollapsedSelectionMode:collapsedSelectionMode];
   CustomStyle *customStyleClass =
       (CustomStyle *)stylesDict[@([CustomStyle getType])];
   if (customStyleClass == nil)

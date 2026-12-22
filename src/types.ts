@@ -415,6 +415,13 @@ export interface TextStyleMutationOptions {
   collapsedSelectionMode?: 'typing' | 'paragraph';
 }
 
+export interface TextStyleMetrics {
+  fontSize?: number;
+  fontFamily?: string;
+  letterSpacing?: number;
+  lineHeight?: number;
+}
+
 export interface OnLinkDetected {
   text: string;
   url: string;
@@ -627,6 +634,19 @@ export interface EnrichedTextInputInstance {
     },
     options?: TextStyleMutationOptions
   ) => void;
+
+  /**
+   * Measures the content height the input would have after `setStyle` with each
+   * of the given styles, without changing the text.
+   *
+   * @param styles - Styles to measure, each applied on its own to the current selection.
+   * @returns Heights in the order of `styles`.
+   * @platform ios, android
+   */
+  measureStyles: (
+    styles: TextStyleMetrics[],
+    options?: TextStyleMutationOptions
+  ) => Promise<number[]>;
 }
 
 export interface ContextMenuItem {
