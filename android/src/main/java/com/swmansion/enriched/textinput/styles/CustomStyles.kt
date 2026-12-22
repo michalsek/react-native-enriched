@@ -8,6 +8,7 @@ import com.swmansion.enriched.common.EnrichedConstants
 import com.swmansion.enriched.common.EnrichedSpanFlags
 import com.swmansion.enriched.textinput.EnrichedTextInputView
 import com.swmansion.enriched.textinput.spans.EnrichedInputCustomStyleSpan
+import com.swmansion.enriched.textinput.utils.EnrichedSelection
 import com.swmansion.enriched.textinput.utils.getParagraphBounds
 import com.swmansion.enriched.textinput.utils.safelyInsertZWS
 import org.json.JSONObject
@@ -25,19 +26,77 @@ class CustomStyles(
   ) {
     val selection = view.selection ?: return
     val spannable = view.text as Spannable
-    val (selectionStart, selectionEnd) = selection.getInlineSelection()
-    val (paragraphStart, paragraphEnd) = spannable.getParagraphBounds(selectionStart)
-    val isCollapsed = selectionStart == selectionEnd
-    val isInEmptyParagraph = isCollapsed && isZeroWidthSpaceOnly(spannable, paragraphStart, paragraphEnd)
-    val (start, end) =
-      if (isCollapsed && !isInEmptyParagraph && collapsedSelectionMode == "paragraph") {
-        Pair(paragraphStart, paragraphEnd)
-      } else {
-        Pair(selectionStart, selectionEnd)
-      }
-
+    val target = resolveTarget(spannable, selection, collapsedSelectionMode)
     val json = runCatching { JSONObject(styleJSON) }.getOrNull() ?: return
+    val styleUpdater = parseStyleUpdater(json)
 
+    if (target.isInEmptyParagraph && setEmptyParagraphStyle(spannable, target.start, target.end, styleUpdater)) {
+      selection.validateStyles()
+      return
+    }
+
+    if (target.start == target.end) {
+      val merged = styleUpdater(view.spanState?.customStyle ?: CustomStyle())
+      view.spanState?.setCustomStyle(
+        merged.foregroundColor,
+        merged.backgroundColor,
+        merged.fontSize,
+        merged.fontFamily,
+        merged.letterSpacing,
+        merged.lineHeight,
+      )
+    } else {
+      applyCustomStyleSpan(view.text as Spannable, target.start, target.end, styleUpdater)
+      view.selection.validateStyles()
+    }
+  }
+
+  fun getStyledCopy(
+    style: JSONObject,
+    collapsedSelectionMode: String,
+  ): SpannableStringBuilder? {
+    val selection = view.selection ?: return null
+    val copy = SpannableStringBuilder(view.text ?: return null)
+    val target = resolveTarget(copy, selection, collapsedSelectionMode)
+    val styleUpdater = parseStyleUpdater(style)
+
+    if (target.isInEmptyParagraph) {
+      val ownStyle = getParagraphStyle(copy, target.start, includeNewline(copy, target.end))
+      val paragraphStyle = styleUpdater(ownStyle ?: view.spanState?.customStyle ?: CustomStyle())
+      val contentEnd = if (copy.safelyInsertZWS(target.start)) target.end + 1 else target.end
+      setParagraphStyle(copy, target.start, includeNewline(copy, contentEnd), paragraphStyle)
+    } else if (target.start < target.end) {
+      applyCustomStyleSpan(copy, target.start, target.end, styleUpdater)
+    }
+
+    return copy
+  }
+
+  private data class StyleTarget(
+    val start: Int,
+    val end: Int,
+    val isInEmptyParagraph: Boolean,
+  )
+
+  private fun resolveTarget(
+    text: Spannable,
+    selection: EnrichedSelection,
+    collapsedSelectionMode: String,
+  ): StyleTarget {
+    val (selectionStart, selectionEnd) = selection.getInlineSelection()
+    if (selectionStart != selectionEnd) return StyleTarget(selectionStart, selectionEnd, false)
+
+    val (paragraphStart, paragraphEnd) = text.getParagraphBounds(selectionStart)
+    val isInEmptyParagraph = isZeroWidthSpaceOnly(text, paragraphStart, paragraphEnd)
+
+    return if (isInEmptyParagraph || collapsedSelectionMode == "paragraph") {
+      StyleTarget(paragraphStart, paragraphEnd, isInEmptyParagraph)
+    } else {
+      StyleTarget(selectionStart, selectionEnd, false)
+    }
+  }
+
+  private fun parseStyleUpdater(json: JSONObject): (CustomStyle) -> CustomStyle {
     val hasFg = json.has("foregroundColor")
     val hasBg = json.has("backgroundColor")
     val hasFontSize = json.has("fontSize")
@@ -72,7 +131,7 @@ class CustomStyles(
         null
       }
 
-    val styleUpdater: (CustomStyle) -> CustomStyle = { oldStyle ->
+    return { oldStyle ->
       CustomStyle(
         foregroundColor = if (hasFg) fgColor else oldStyle.foregroundColor,
         backgroundColor = if (hasBg) bgColor else oldStyle.backgroundColor,
@@ -81,26 +140,6 @@ class CustomStyles(
         letterSpacing = if (hasLetterSpacing) letterSpacing else oldStyle.letterSpacing,
         lineHeight = if (hasLineHeight) lineHeight else oldStyle.lineHeight,
       )
-    }
-
-    if (isInEmptyParagraph && setEmptyParagraphStyle(spannable, paragraphStart, paragraphEnd, styleUpdater)) {
-      selection.validateStyles()
-      return
-    }
-
-    if (start == end) {
-      val merged = styleUpdater(view.spanState?.customStyle ?: CustomStyle())
-      view.spanState?.setCustomStyle(
-        merged.foregroundColor,
-        merged.backgroundColor,
-        merged.fontSize,
-        merged.fontFamily,
-        merged.letterSpacing,
-        merged.lineHeight,
-      )
-    } else {
-      applyCustomStyleSpan(view.text as Spannable, start, end, styleUpdater)
-      view.selection.validateStyles()
     }
   }
 

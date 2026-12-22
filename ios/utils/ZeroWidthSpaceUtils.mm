@@ -278,12 +278,21 @@
 
 + (void)applyKernForZeroWidthSpacesInRange:(NSRange)range
                                       host:(id<EnrichedViewHost>)host {
-  if (host == nullptr ||
-      range.location + range.length > host.textView.textStorage.length) {
+  if (host == nullptr) {
     return;
   }
 
-  NSString *text = [host.textView.textStorage.string substringWithRange:range];
+  [self applyKernForZeroWidthSpacesInRange:range
+                                  ofString:host.textView.textStorage];
+}
+
++ (void)applyKernForZeroWidthSpacesInRange:(NSRange)range
+                                  ofString:(NSMutableAttributedString *)string {
+  if (NSMaxRange(range) > string.length) {
+    return;
+  }
+
+  NSString *text = [string.string substringWithRange:range];
 
   // Give \u200B a tiny kern so the layout engine recognizes ZWS-only lines
   // under right/center alignment (zero advance width causes height collapse).
@@ -299,10 +308,9 @@
                         NSRange kernRange = NSMakeRange(
                             range.location + substringRange.location,
                             substringRange.length);
-                        [host.textView.textStorage
-                            addAttribute:NSKernAttributeName
-                                   value:@(__FLT_EPSILON__)
-                                   range:kernRange];
+                        [string addAttribute:NSKernAttributeName
+                                       value:@(__FLT_EPSILON__)
+                                       range:kernRange];
                       }];
 }
 

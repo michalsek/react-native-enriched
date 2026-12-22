@@ -451,6 +451,8 @@ export const EnrichedTextInput = ({
           })
         );
       },
+      measureStyles: () =>
+        Promise.reject(new Error('measureStyles is not supported on web')),
     }),
     [editor, mentionIndicatorsRef, useHtmlNormalizerRef, sanitizationConfigRef]
   );

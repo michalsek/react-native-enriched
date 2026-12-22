@@ -133,10 +133,15 @@ static NSString *const CustomStyleAttributeName = @"EnrichedCustomStyle";
 }
 
 - (void)applyStyling:(NSRange)range {
+  [self applyStyling:range ofString:self.host.textView.textStorage];
+}
+
+- (void)applyStyling:(NSRange)range
+            ofString:(NSMutableAttributedString *)string {
   if (range.length == 0)
     return;
 
-  NSUInteger storageLength = self.host.textView.textStorage.length;
+  NSUInteger storageLength = string.length;
   if (storageLength == 0)
     return;
 
@@ -145,7 +150,7 @@ static NSString *const CustomStyleAttributeName = @"EnrichedCustomStyle";
 
   // Enumerate each sub-range that carries its own CustomStyleData so that
   // characters with different data values each get the correct visual attrs.
-  [self.host.textView.textStorage
+  [string
       enumerateAttribute:CustomStyleAttributeName
                  inRange:safeRange
                  options:0
@@ -176,57 +181,53 @@ static NSString *const CustomStyleAttributeName = @"EnrichedCustomStyle";
 
                 // Skip newline characters so background color doesn't bleed.
                 NSArray *nonNewlineRanges =
-                    [RangeUtils getNonNewlineRangesIn:self.host.textView
-                                                range:subRange];
+                    [RangeUtils getNonNewlineRangesInString:string.string
+                                                      range:subRange];
                 for (NSValue *rangeVal in nonNewlineRanges) {
                   NSRange applyRange = [rangeVal rangeValue];
                   if (attrs.count > 0) {
-                    [self.host.textView.textStorage addAttributes:attrs
-                                                            range:applyRange];
+                    [string addAttributes:attrs range:applyRange];
                   }
                   if (data.letterSpacing != nil) {
                     [ZeroWidthSpaceUtils
                         applyKernForZeroWidthSpacesInRange:applyRange
-                                                      host:self.host];
+                                                  ofString:string];
                   }
                   if (hasFontOverride) {
-                    [self.host.textView.textStorage
-                        enumerateAttribute:NSFontAttributeName
-                                   inRange:applyRange
-                                   options:0
-                                usingBlock:^(id _Nullable value,
-                                             NSRange fontRange,
-                                             BOOL *_Nonnull stop) {
-                                  UIFont *font = (UIFont *)value;
-                                  UIFont *newFont = [self resolveFont:font
-                                                              forData:data];
-                                  [self.host.textView.textStorage
-                                      addAttribute:NSFontAttributeName
-                                             value:newFont
-                                             range:fontRange];
-                                }];
+                    [string enumerateAttribute:NSFontAttributeName
+                                       inRange:applyRange
+                                       options:0
+                                    usingBlock:^(id _Nullable value,
+                                                 NSRange fontRange,
+                                                 BOOL *_Nonnull stop) {
+                                      UIFont *font = (UIFont *)value;
+                                      UIFont *newFont = [self resolveFont:font
+                                                                  forData:data];
+                                      [string addAttribute:NSFontAttributeName
+                                                     value:newFont
+                                                     range:fontRange];
+                                    }];
                   }
                 }
 
                 if (data.lineHeight != nil) {
-                  [self.host.textView.textStorage
+                  [string
                       enumerateAttribute:NSParagraphStyleAttributeName
                                  inRange:subRange
                                  options:0
                               usingBlock:^(id _Nullable value,
                                            NSRange paragraphStyleRange,
                                            BOOL *_Nonnull stop) {
-                                [self.host.textView.textStorage
+                                [string
                                     addAttribute:NSParagraphStyleAttributeName
                                            value:[self
                                                      resolveParagraphStyle:value
                                                                    forData:data]
                                            range:paragraphStyleRange];
                               }];
-                  [self.host.textView.textStorage
-                      addAttribute:LineBoxHeightAttributeName
-                             value:[self resolveLineBoxHeightForData:data]
-                             range:subRange];
+                  [string addAttribute:LineBoxHeightAttributeName
+                                 value:[self resolveLineBoxHeightForData:data]
+                                 range:subRange];
                 }
               }];
 }
@@ -401,6 +402,25 @@ static NSString *const CustomStyleAttributeName = @"EnrichedCustomStyle";
     [self.host.attributesManager
         didRemoveTypingAttribute:CustomStyleAttributeName];
   }
+}
+
+- (void)applyStyleFromDict:(NSDictionary *)dict
+                     range:(NSRange)range
+                  ofString:(NSMutableAttributedString *)string {
+  [string enumerateAttribute:CustomStyleAttributeName
+                     inRange:range
+                     options:0
+                  usingBlock:^(id value, NSRange subRange, BOOL *stop) {
+                    CustomStyleData *data =
+                        [value isKindOfClass:[CustomStyleData class]]
+                            ? [(CustomStyleData *)value copy]
+                            : [[CustomStyleData alloc] init];
+                    [data mergeFromDict:dict];
+                    [string addAttribute:CustomStyleAttributeName
+                                   value:data
+                                   range:subRange];
+                  }];
+  [self applyStyling:range ofString:string];
 }
 
 - (id _Nullable)getSingleValueFromSet:(NSSet *)values {

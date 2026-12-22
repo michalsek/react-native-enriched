@@ -39,11 +39,17 @@
 }
 
 + (NSArray *)getNonNewlineRangesIn:(UITextView *)textView range:(NSRange)range {
+  return [self getNonNewlineRangesInString:textView.textStorage.string
+                                     range:range];
+}
+
++ (NSArray *)getNonNewlineRangesInString:(NSString *)string
+                                   range:(NSRange)range {
   NSMutableArray *nonNewlineRanges = [[NSMutableArray alloc] init];
   int lastRangeLocation = int(range.location);
 
   for (int i = int(range.location); i < range.location + range.length; i++) {
-    unichar currentChar = [textView.textStorage.string characterAtIndex:i];
+    unichar currentChar = [string characterAtIndex:i];
     if ([[NSCharacterSet newlineCharacterSet] characterIsMember:currentChar]) {
       if (i - lastRangeLocation > 0) {
         [nonNewlineRanges

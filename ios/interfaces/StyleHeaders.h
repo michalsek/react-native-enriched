@@ -9,6 +9,9 @@
 
 @interface CustomStyle : StyleBase
 - (void)applyStyleFromDict:(NSDictionary *)dict selectedRange:(NSRange)range;
+- (void)applyStyleFromDict:(NSDictionary *)dict
+                     range:(NSRange)range
+                  ofString:(NSMutableAttributedString *)string;
 - (void)setCustomStyleData:(CustomStyleData *)data
                      range:(NSRange)range
                 withTyping:(BOOL)withTyping

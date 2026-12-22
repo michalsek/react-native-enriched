@@ -83,7 +83,13 @@ object MeasurementStore {
     maxWidth: Float,
     spannable: CharSequence?,
     paint: TextPaint,
-  ): Long {
+  ): Long = YogaMeasureOutput.make(PixelUtil.toDIPFromPixel(maxWidth), measureHeight(maxWidth, spannable, paint))
+
+  fun measureHeight(
+    maxWidth: Float,
+    spannable: CharSequence?,
+    paint: TextPaint,
+  ): Float {
     val text = spannable ?: ""
     val textLength = text.length
     val layoutWidth = (maxWidth.toInt() - TrailingLetterSpacing.insetPx(text)).coerceAtLeast(1)
@@ -103,10 +109,7 @@ object MeasurementStore {
       builder.setUseBoundsForWidth(false)
     }
 
-    val staticLayout = builder.build()
-    val heightInSP = PixelUtil.toDIPFromPixel(staticLayout.height.toFloat())
-    val widthInSP = PixelUtil.toDIPFromPixel(maxWidth)
-    return YogaMeasureOutput.make(widthInSP, heightInSP)
+    return PixelUtil.toDIPFromPixel(builder.build().height.toFloat())
   }
 
   // Returns either: Spannable parsed from HTML defaultValue, or plain text defaultValue, or "I" if no defaultValue

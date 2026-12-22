@@ -8,6 +8,8 @@
                         inRange:(NSRange)range;
 + (void)applyKernForZeroWidthSpacesInRange:(NSRange)range
                                       host:(id<EnrichedViewHost>)host;
++ (void)applyKernForZeroWidthSpacesInRange:(NSRange)range
+                                  ofString:(NSMutableAttributedString *)string;
 + (BOOL)handleBackspaceInRange:(NSRange)range
                replacementText:(NSString *)text
                           host:(id<EnrichedViewHost>)host;

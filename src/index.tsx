@@ -30,4 +30,5 @@ export type {
   TextShortcut,
   OnImagePressEvent,
   TextStyleMutationOptions,
+  TextStyleMetrics,
 } from './types';
